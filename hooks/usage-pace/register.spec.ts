@@ -79,6 +79,10 @@ test('the meter log gets a line each time a reading moves, when usageLog is on',
   expect(lines.length).toBe(2)
   expect(lines[0]).toEqual({ t: 5 * H, five: 12, week: 22, weekResetsAt: '2026-10-15T10:00:00Z' })
   expect(lines[1].five).toBe(13)
+  // another session logged 14 already: this one's first sight of it adds nothing
+  w.file += JSON.stringify({ t: 6 * H, five: 14, week: 22, weekResetsAt: '2026-10-15T10:00:00Z' }) + '\n'
+  await measure(14, 22)
+  expect(w.file.trim().split('\n').length).toBe(3)
 })
 
 test('squeeze is 0 on pace, 1 when a window runs out early, 2 well early or at the stop line', () => {

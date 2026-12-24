@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -69,6 +69,8 @@ test('completion, startup error, validation and unrelated PID safety', async () 
       assert.fail(JSON.stringify(m.list()) + '\n' + readFileSync(done.error_log_path, 'utf8'))
     }
     assert.equal(m.list()[0].exit_code, 0)
+    mkdirSync(join(root, '11111111-1111-4111-8111-111111111111')) // a record not written yet hides no other session
+    assert.deepEqual(m.list().map(r => r.session_id), [done.session_id])
     const file = join(root, done.session_id, 'session.json')
     writeFileSync(file, JSON.stringify({ ...done, status: 'running', pid: process.pid }))
     assert.equal((await m.stop(done.session_id)).status, 'interrupted') // never kill a reused/unrelated pid

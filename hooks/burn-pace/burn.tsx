@@ -34,18 +34,33 @@ export type Week = { start: number; reset: number; points: Point[] }
 
 /** This week's readings from the log text: the lines whose weekResetsAt is the latest one, by time. */
 export function currentWeek(log: string): Week | undefined {
-  const rows: { t: number; week: number; reset: number }[] = []
+  // the log keeps every week and is read on every redraw: group the lines by their reset, parse only the latest
+  const resets = new Map<string, number>()
+  const byReset = new Map<number, string[]>()
   for (const l of log.split('\n')) {
-    try {
-      const r = JSON.parse(l)
-      const reset = Date.parse(r.weekResetsAt)
-      if (typeof r.t === 'number' && typeof r.week === 'number' && Number.isFinite(reset)) rows.push({ t: r.t, week: r.week, reset })
-    } catch {}
+    const at = /"weekResetsAt":"([^"]+)"/.exec(l)?.[1]
+    if (at === undefined) continue
+    let reset = resets.get(at)
+    if (reset === undefined) resets.set(at, (reset = Date.parse(at)))
+    const lines = byReset.get(reset)
+    if (lines) lines.push(l)
+    else byReset.set(reset, [l])
   }
-  if (rows.length === 0) return undefined
-  const reset = Math.max(...rows.map(r => r.reset))
-  const points = rows.filter(r => r.reset === reset).map(({ t, week }) => ({ t, week })).sort((a, b) => a.t - b.t)
-  return { start: reset - WEEK, reset, points }
+  for (const reset of [...byReset.keys()].filter(Number.isFinite).sort((a, b) => b - a)) {
+    const points = byReset
+      .get(reset)!
+      .flatMap(l => {
+        try {
+          const r = JSON.parse(l)
+          return typeof r.t === 'number' && typeof r.week === 'number' ? [{ t: r.t as number, week: r.week as number }] : []
+        } catch {
+          return []
+        }
+      })
+      .sort((a, b) => a.t - b.t)
+    if (points.length) return { start: reset - WEEK, reset, points }
+  }
+  return undefined
 }
 
 /** A pace carried from the last reading to the reset: where it ends, and when it crosses 100% if before the reset. */
@@ -64,16 +79,6 @@ const run = (now: number, rate: number, nowMs: number, reset: number): Run => {
   const left = Math.max(0, reset - nowMs) / H
   const toFull = rate > 0 ? (100 - now) / rate : Infinity
   return { rate, atReset: now + rate * left, outAt: now < 100 && toFull <= left ? nowMs + toFull * H : null }
-}
-
-/** Percent at time t: the last reading at or before it (undefined before the first). */
-const valueAt = (w: Week, t: number) => {
-  let v: number | undefined
-  for (const p of w.points) {
-    if (p.t > t) break
-    v = p.week
-  }
-  return v
 }
 
 /** Pace over the last `window` hours (from the last reading at or before then, else the week's first), the week
@@ -100,10 +105,17 @@ export function project(w: Week, nowMs: number, window: BurnWindow = 24): Projec
 export type Hour = { t: number; pct: number; gain: number }
 export function hourly(w: Week, nowMs: number): Hour[] {
   const out: Hour[] = []
+  let i = 0
+  let v: number | undefined
+  // the last reading at or before t (undefined before the first); t only grows, so one pass over the points
+  const valueAt = (t: number) => {
+    for (; i < w.points.length && w.points[i]!.t <= t; i++) v = w.points[i]!.week
+    return v
+  }
   for (let t = w.start; t < Math.min(nowMs, w.reset); t += H) {
-    const end = valueAt(w, Math.min(t + H, nowMs))
-    if (end === undefined) continue
-    out.push({ t, pct: end, gain: Math.max(0, end - (valueAt(w, t) ?? end)) })
+    const before = valueAt(t)
+    const end = valueAt(Math.min(t + H, nowMs))
+    if (end !== undefined) out.push({ t, pct: end, gain: Math.max(0, end - (before ?? end)) })
   }
   return out
 }
@@ -119,13 +131,13 @@ export function downsample<T>(xs: T[], max = MAX_POINTS): T[] {
 }
 
 const fmt = (ms: number, o: Intl.DateTimeFormatOptions, timeZone?: string) => new Intl.DateTimeFormat('en-US', { ...o, timeZone }).format(ms)
+// building a DateTimeFormat costs far more than using one, and the chart labels every hour of the week
+const atFormat = new Map<string | undefined, Intl.DateTimeFormat>()
 /** "Tue 7pm" / "Tue 7:30pm", local time. */
 export const at = (ms: number, timeZone?: string) => {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true })
-      .formatToParts(ms)
-      .map(x => [x.type, x.value]),
-  )
+  let f = atFormat.get(timeZone)
+  if (!f) atFormat.set(timeZone, (f = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true })))
+  const p = Object.fromEntries(f.formatToParts(ms).map(x => [x.type, x.value]))
   return `${p.weekday} ${p.hour}${p.minute === '00' ? '' : `:${p.minute}`}${String(p.dayPeriod).toLowerCase()}`
 }
 

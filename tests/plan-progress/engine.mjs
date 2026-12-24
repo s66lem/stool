@@ -111,7 +111,7 @@ export async function boot(file, kept = new Map(), state = new Map(), options = 
     bash: async (agentId, command, tool = 'Bash') => { let seen; await dispatch('tool.call', { tool, agentId, command, tool_use_id: uid() }, ev => ((seen = ev), { result: {} })); return seen },
     agentTool: (agentId, tool) => dispatch('tool.call', { tool, agentId, tool_use_id: uid() }, () => ({ result: {} })),
     turnComplete: (agentId, reason = 'answer') => dispatch('turn.complete', { agentId, reason }, () => (listed.delete(agentId), {})),
-    turnStart: () => dispatch('turn.start', {}, () => ({})),
+    turnStart: agentId => dispatch('turn.start', { agentId }, () => ({})),
     sessionStart: () => dispatch('session.start', {}, () => ({})),
     stop: (msg = 'Done.') => dispatch('classic.Stop', { stop_hook_active: false, last_assistant_message: msg, background_tasks: [] }, () => ({})),
     plans: () => $.__get({ ref: { key: 'plans' }, initial: [] }),

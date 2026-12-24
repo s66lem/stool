@@ -258,6 +258,47 @@ const C = {
     const ok = !!bar && second.steps('t') === first.steps('t') && (bar.agents ?? []).length === 0
     return [`restored ${!!bar}, same steps ${bar ? second.steps('t') === first.steps('t') : false}, strips dropped ${bar ? (bar.agents ?? []).length === 0 : false}`, ok]
   },
+  async agent_work_does_not_write_the_store(E) {
+    const kept = new Map()
+    const R = await boot(file, kept)
+    let writes = 0
+    const set = R.$.store.set
+    R.$.store.set = async (k, v) => { if (k.startsWith('plans:')) writes++; return set(k, v) }
+    await create(R)
+    await R.spawn('ag1', 'Scan tests')
+    for (let i = 0; i < 20; i++) {
+      await R.agentTool('ag1', i % 2 ? 'Read' : 'Grep')
+      await R.everyTick()
+    }
+    const quiet = writes
+    await R.call({ id: 't', next: true })
+    await R.everyTick()
+    return [`${quiet} write for 20 agent calls, ${writes} after a step`, quiet === 1 && writes === 2]
+  },
+  async saving_keeps_the_session_own_bars(E) {
+    // this session's key is the oldest of more than twenty
+    const kept = new Map([['plans:session-1', '[]'], ...Array.from({ length: 24 }, (_, i) => [`plans:other-${i}`, '[]'])])
+    const R = await boot(file, kept)
+    await create(R)
+    await R.everyTick()
+    const n = [...kept.keys()].filter(k => k.startsWith('plans:')).length
+    return [`own ${kept.has('plans:session-1')}, ${n} kept`, kept.has('plans:session-1') && n === 20]
+  },
+  async agent_turn_keeps_the_main_turn_counts(E) {
+    await E.turnStart()
+    let refused = 0
+    for (let i = 0; i < 12; i++) {
+      if ((await E.work('Edit')).deny) refused++
+      if (i === 5) await E.turnStart('ag1')
+    }
+    return [`refused ${refused} time(s)`, refused === 1]
+  },
+  async bar_named_reel_is_a_bar(E) {
+    await create(E)
+    await create(E, 'reel', three(), 'Reel')
+    await E.call({ id: 'reel', state: 'needs_input', note: 'Which clip?' })
+    return [E.plans().map(p => p.id).join(), E.plans().length === 2 && E.bar('reel').state === 'needs_input']
+  },
   async done_bar_twinkles_like_running(E) {
     await create(E)
     await E.call({ id: 't', state: 'done' })

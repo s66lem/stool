@@ -18,13 +18,18 @@ function write(path, data) {
 function alive(pid) {
   try { process.kill(pid, 0); return true } catch { return false }
 }
-function owned(record) {
-  if (!record.pid || !alive(record.pid)) return false
+// the session ids whose supervisor is still the process at the recorded pid; one process query for all of them
+function owned(records) {
+  const live = records.filter(r => r.pid && alive(r.pid))
+  if (live.length === 0) return new Set()
+  const pids = live.map(r => Number(r.pid))
   const r = process.platform === 'win32'
-    ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId = ${Number(record.pid)}').CommandLine`], { encoding: 'utf8', windowsHide: true })
-    : spawnSync('ps', ['-p', String(record.pid), '-o', 'args='], { encoding: 'utf8' })
-  return r.status === 0 && r.stdout.includes(helper) && r.stdout.includes(record.session_id)
+    ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter '${pids.map(p => `ProcessId = ${p}`).join(' OR ')}' | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`], { encoding: 'utf8', windowsHide: true })
+    : spawnSync('ps', ['-p', pids.join(','), '-o', 'pid=,args='], { encoding: 'utf8' })
+  const args = new Map(String(r.stdout ?? '').split(/\r?\n/).map(l => l.trim()).map(l => [Number(l.split(' ', 1)[0]), l]))
+  return new Set(live.filter(x => { const l = args.get(Number(x.pid)) ?? ''; return l.includes(helper) && l.includes(x.session_id) }).map(x => x.session_id))
 }
+const isOpen = record => ['running', 'starting'].includes(record.status)
 
 export function manager({ root = join(homedir(), '.claude', 'stool', 'started-sessions'), command = [process.platform === 'win32' ? 'claude.exe' : 'claude'] } = {}) {
   const recordPath = id => {
@@ -64,16 +69,17 @@ export function manager({ root = join(homedir(), '.claude', 'stool', 'started-se
     },
     list() {
       if (!existsSync(root)) return []
-      return readdirSync(root).filter(id => uuid.test(id)).map(id => {
-        const file = recordPath(id)
-        let record = read(file)
-        if (record.status === 'starting' && !record.pid && Date.now() - Date.parse(record.created_at) < 10000) return record
-        if (['running', 'starting'].includes(record.status) && !owned(record)) {
-          // Process inspection can overlap normal completion; never overwrite the supervisor's newer record.
-          record = read(file)
-          if (['running', 'starting'].includes(record.status)) record.status = 'interrupted'
-        }
-        return record
+      // a folder whose record is not written yet, or was cut short, must not hide the others
+      const records = readdirSync(root).filter(id => uuid.test(id)).flatMap(id => { try { return [read(recordPath(id))] } catch { return [] } })
+      const isLaunching = r => r.status === 'starting' && !r.pid && Date.now() - Date.parse(r.created_at) < 10000
+      const check = records.filter(r => isOpen(r) && !isLaunching(r))
+      const mine = owned(check)
+      const lost = new Set(check.filter(r => !mine.has(r.session_id)))
+      return records.map(record => {
+        if (!lost.has(record)) return record
+        // Process inspection can overlap normal completion; never overwrite the supervisor's newer record.
+        const now = read(recordPath(record.session_id))
+        return isOpen(now) ? { ...now, status: 'interrupted' } : now
       })
     },
     async stop(id) {
@@ -85,7 +91,7 @@ export function manager({ root = join(homedir(), '.claude', 'stool', 'started-se
         record = read(file)
       }
       if (record.status === 'starting' && !record.pid) throw new Error('Supervisor is still starting; retry stop_session')
-      if (['running', 'starting'].includes(record.status) && owned(record)) {
+      if (isOpen(record) && owned([record]).has(record.session_id)) {
         if (process.platform === 'win32') {
           const result = spawnSync('taskkill.exe', ['/PID', String(record.pid), '/T', '/F'], { encoding: 'utf8', windowsHide: true })
           if (result.status !== 0 && alive(record.pid)) throw new Error(result.stderr || 'taskkill failed')
@@ -98,9 +104,9 @@ export function manager({ root = join(homedir(), '.claude', 'stool', 'started-se
         record.status = 'stopped'
         record.ended_at = new Date().toISOString()
         write(file, record)
-      } else if (['running', 'starting'].includes(record.status)) {
+      } else if (isOpen(record)) {
         const current = read(file)
-        if (!['running', 'starting'].includes(current.status)) return current
+        if (!isOpen(current)) return current
         record.status = 'interrupted'
       }
       return record

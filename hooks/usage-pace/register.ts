@@ -215,8 +215,12 @@ export const register: Register = (on, options) => {
         lastLogged = key
         const file = expand((await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')), USAGE_LOG)
         const old = await $.fs.read(file).catch(() => '')
+        const reading = JSON.stringify({ t: now, five: five?.percentUsed ?? null, week: week?.percentUsed ?? null, weekResetsAt: week?.resetsAt ?? null })
+        // every session sees the same meters: one that another session already logged is not a move
+        const last = old.slice(old.lastIndexOf('\n', old.length - 2) + 1).trim()
+        const values = (l: string) => l.slice(l.indexOf('"five"'))
         // ponytail: read-modify-write like the ledger; two sessions measuring in the same instant can drop a line
-        await $.fs.write(file, old + JSON.stringify({ t: now, five: five?.percentUsed ?? null, week: week?.percentUsed ?? null, weekResetsAt: week?.resetsAt ?? null }) + '\n')
+        if (values(last) !== values(reading)) await $.fs.write(file, old + reading + '\n')
       }
     }
     if (warning !== undefined && !wasEarly) $.ui.toast(warning)

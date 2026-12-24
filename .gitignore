@@ -4,5 +4,7 @@ __pycache__/
 tests/plan-progress/register.mjs
 tests/plan-progress/strip.mjs
 tests/plan-progress/strip-icons.mjs
+tests/plan-progress/burn.mjs
+tests/plan-progress/usage-pace.mjs
 CLAUDE.md
 dev/

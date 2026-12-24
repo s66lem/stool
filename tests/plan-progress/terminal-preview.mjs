@@ -2,14 +2,12 @@
 // returned Box/Text/Button tree out in character cells (a small flexbox: row/column, width, flexGrow, space-between,
 // truncate, absolute hover cards for the keys a scenario holds open) and writes terminal-preview.txt (ANSI colours) and
 // terminal-preview.html (coloured, for a screenshot). It APPROXIMATES Ink; for layout and colour checks only.
-// Run: node terminal-preview.mjs   (compiles first; TYPESCRIPT env var overrides the global typescript path)
+// Run: node terminal-preview.mjs   (compiles first; see compile.cjs for where TypeScript comes from)
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { execFileSync, execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 
-process.env.TYPESCRIPT ??= `${execSync('npm root -g').toString().trim()}/typescript/lib/typescript.js`
-for (const [s, o] of [['register.tsx', 'register.mjs'], ['strip.ts', 'strip.mjs'], ['strip-icons.ts', 'strip-icons.mjs'], ['../config.ts', 'config.mjs']])
-  execFileSync('node', ['compile.cjs', `../../hooks/plan-progress/${s}`, o], { stdio: 'ignore' })
+execFileSync('node', ['compile.cjs'], { stdio: 'ignore' })
 const { boot, S, st } = await import('./engine.mjs')
 
 const COLS = 100

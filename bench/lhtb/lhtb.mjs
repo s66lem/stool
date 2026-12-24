@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // LHTB part of the bench: runs LHTB tasks through Harbor (inside the "bench" WSL distro) with stool off and on, prices
 // each run from the transcript Claude Code left in the task's container logs, and prints $ and reward per task.
-//   node bench/lhtb/lhtb.mjs --tasks t1,t2 [--model sonnet-id] [--mult 0.25] [--budget-usd 40] [--jobs G:/bench-work/lhtb-jobs] [--out file]
+//   node bench/lhtb/lhtb.mjs --tasks t1,t2 [--model sonnet-id] [--mult 0.25] [--budget-usd 40] [--jobs dir] [--out file]
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -18,7 +19,7 @@ const { values: o } = parseArgs({
     model: { type: 'string', default: 'claude-sonnet-5-5' },
     mult: { type: 'string', default: '0.25' },
     'budget-usd': { type: 'string', default: '40' },
-    jobs: { type: 'string', default: 'G:/bench-work/lhtb-jobs' },
+    jobs: { type: 'string', default: join(tmpdir(), 'stool-lhtb-jobs') },
     stool: { type: 'string', default: join(HERE, '..', '..') },
     out: { type: 'string' },
     loop: { type: 'boolean', default: false },

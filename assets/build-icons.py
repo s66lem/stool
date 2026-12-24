@@ -1,4 +1,4 @@
-# Turns the five icons exported from a Figma frame (assets/*.svg) into hooks/strip-icons.ts.
+# Turns the five icons exported from a Figma frame (assets/*.svg) into hooks/plan-progress/strip-icons.ts.
 # The paths, gradients and sizes are kept exactly; only the export's backdrop rects go, and every id gets the icon's
 # name in front so five icons can sit in one SVG. Run: python assets/build-icons.py
 import os
@@ -23,5 +23,5 @@ for name in ["agent", "weekly", "five", "warm", "cold", "tokens"]:
     assert "`" not in body and "${" not in body
     out.append("  %s: { w: %s, h: %s, body: `%s` }," % (name, w, h, body))
 out.append("} as const")
-open(os.path.join(here, "..", "hooks", "strip-icons.ts"), "w", encoding="utf8", newline="\n").write("\n".join(out) + "\n")
+open(os.path.join(here, "..", "hooks", "plan-progress", "strip-icons.ts"), "w", encoding="utf8", newline="\n").write("\n".join(out) + "\n")
 print("ok")

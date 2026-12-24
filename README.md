@@ -109,7 +109,7 @@ Tools can go missing in a session that resumed after a reboot (their registratio
 | `mcp__stool__usage_since` | What the agents (and the main conversation, with `ledgerMainTurns`) used since a time, by agent or by session: `0.4w% (150k tokens)`. Each line is priced at API list prices (Opus 5.5 $4/$20, Sonnet 5.5 $2/$10, Haiku 5.5 $0.10/$0.50, Fable 5.1 $10/$50 per million tokens in/out; cache reads at their own rates, writes at `ledgerCacheWriteMult` times input); weekly points use a rate from the weekly meter's climb over the dollars logged since the first ledger line of the week (the meter moves in whole points, so the rate carries about ±1 point, tighter later in the week). Counts only sessions under `projectRoots`. |
 | `mcp__stool__agent_cap` | How many Sonnet/Opus-class agents to run in parallel right now, from the pace of the 5-hour and weekly windows. |
 | `mcp__stool__restart_session` | `/clear` this session and submit a resume prompt when the turn ends; optional `model` (alias or id) runs `/model` after the clear, before the prompt. |
-| `mcp__stool__reload_plugins` | Run `/reload-plugins --force` when the turn ends. Over Remote Control, where that command is refused, it bumps the unused `reloadNonce` option instead: a changed option reloads stool (only stool, not the other plugins). |
+| `mcp__stool__reload_plugins` | Reload stool (only stool, not the other plugins) once the turn ends, by rewriting `hooks/reload-stamp.ts`, which the plugin watcher reloads on. Works locally and over Remote Control. |
 | `mcp__stool__keep_warm` | Turn keep-warm off or on for this session (only registered inside `projectRoots`). |
 | `mcp__stool__start_session` | Start an independent detached Claude Code session with `prompt`, absolute `cwd`, optional `model`, absolute `config_dir`, and `name`. Returns `session_id`, supervisor `pid`, `claude_pid`, status and log paths. |
 | `mcp__stool__list_sessions` | List the sessions stool started on this machine, including completed/stopped sessions. |
@@ -165,7 +165,7 @@ Plugin state (`$.state`, plugin `stool`): `plans`, `isOpen`, `tick`, `speed`, `p
 
 ## Tests
 
-`claude plugin validate .` and `claude plugin test .` (a combined smoke test); `node tests/run-specs.mjs` runs each part's `hooks/<part>/register.spec.ts` alone and the independent-session process tests. `node tests/run-specs.mjs start-session` runs just that feature (real detached processes with a fake CLI, no API usage). The progress bars' offline suite is described in `tests/plan-progress/README.md`. The cost bench (stool off vs on over fixed tasks, cost per passed task) is in `bench/README.md`.
+`claude plugin validate .` and `claude plugin test .` (a combined smoke test); `node tests/run-specs.mjs` runs each part's `hooks/<part>/register.spec.ts` alone, the independent-session process tests and the progress bars' offline suite (needs TypeScript), four at a time. `node tests/run-specs.mjs start-session` runs just that feature (real detached processes with a fake CLI, no API usage). The progress bars' offline suite is described in `tests/plan-progress/README.md`. The cost bench (stool off vs on over fixed tasks, cost per passed task) is in `bench/README.md`.
 
 ## Notes
 

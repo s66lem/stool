@@ -37,6 +37,8 @@ const done = ($: any, agentId: string) =>
 test('capOf takes the first stated cap', () => {
   expect(capOf('Do it. about 120 tool calls: stop. Tool-call cap: about 100 tool calls')).toBe(120)
   expect(capOf('no cap here')).toBe(undefined)
+  expect(capOf('- Tool-call cap: about 100; when it runs out, stop')).toBe(100) // dispatch-guard's own line
+  expect(capOf('Tool call budget of 30. Read 5 files.')).toBe(30)
 })
 
 test('row is one tab-separated line', () => {
@@ -116,13 +118,20 @@ test('usage_since sums the ledger and prices it at the calibrated rate', OPT, as
   w.store['usage-anchor:1970-01-08T00:00:00Z'] = { at: 9 * 3600_000, pct: 10 }
   const rowAt = (type: string, agent: string, input: number) => `1970-01-01T09:30:00.000Z\tC\t${type}\tclaude-sonnet-5-5\td\t1\t${input}\t1\t\t${agent}\t${input}\t0\t0\t0\ts1`
   w.file = `${HEADER_OLD}\n${rowAt('main', '', 1_000_000)}\n${rowAt('implementer', 'a1', 1_000_000)}\n`
-  const r = await $.tool.call({ tool: 'mcp__stool__usage_since', input: {} } as never)
+  const r = await $.tool.call({ tool: 'mcp__stool__usage_since' } as never)
   const text = String((r as { result?: unknown }).result)
   // two sonnet rows of 1M input at $2 each: $4 for 5 points
   expect(text.split('\n')[0]).toBe('5.0w% (2.0m tokens)')
   expect(text).toContain('agents: 1 runs, 1.0m tokens, 2.5w%')
   expect(text).toContain('1 w% is about $0.8')
   expect(text).toContain('lead: 1 turns')
+  // the arguments, flat on the event as the engine sends them
+  const ask = async (args: object) => String(((await $.tool.call({ tool: 'mcp__stool__usage_since', ...args } as never)) as { result?: unknown }).result)
+  expect(await ask({ since: '10m' })).toContain('agents: 0 runs')
+  const one = await ask({ since: '2h', agent: 'a1' })
+  expect(one).toContain('agents: 1 runs')
+  expect(one).toContain('lead: 0 turns')
+  expect(await ask({ since: 'soon' })).toContain('cannot read "soon"')
 })
 
 test('no stated cap: the default is told to the agent, noted past it, and tools stop a quarter beyond', { options: { ...OPT.options, agentCallCap: 4 } }, async ($, on) => {
@@ -163,10 +172,11 @@ test('outcomes: cost per project against its commits, a worktree counted with it
   on('process.run', () => ({ value: { stdout: 'a one\nb two\n', stderr: '', exitCode: 0 } }) as never)
   const rowAt = (cwd: string, input: number) => `1970-01-01T09:30:00.000Z\t${cwd}\tmain\tclaude-sonnet-5-5\td\t1\t${input}\t1\t\t\t${input}\t0\t0\t0\ts1`
   w.file = `${HEADER_OLD}\n${rowAt('C:/p/game', 1_000_000)}\n${rowAt('C:/p/game/.claude/worktrees/x', 1_000_000)}\n`
-  const r = await $.tool.call({ tool: 'mcp__stool__outcomes', input: { since: '30d' } } as never)
+  const r = await $.tool.call({ tool: 'mcp__stool__outcomes', since: '30d' } as never)
   const text = String((r as { result?: unknown }).result)
   // $4 over 5 points; two commits: 2.5w% each
   expect(text.split('\n')[0]).toBe('p/game: 5.0w% ($4.00), 2 commits, 2.5w% per commit')
+  expect(String(((await $.tool.call({ tool: 'mcp__stool__outcomes', since: '10m' } as never)) as { result?: unknown }).result)).toContain('No ledger rows')
 })
 
 test('trial off arm: no default cap told to the agent; the arm is logged once per session', { options: { ...OPT.options, trial: true, trialOffShare: 100 } }, async ($, on) => {
