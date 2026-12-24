@@ -985,17 +985,23 @@ const run = (id: string, title: string, tool: string, at: number, isSonnet: bool
 const SAVED = 'plans:'
 const KEEP_SESSIONS = 20
 let lastSaved: Plan[] | null = null
+let lastSavedText = ''
 
 async function savePlans($: EngineInterface, list: Plan[]) {
   lastSaved = list
+  // a restored bar has no strips, so an agent's tool changing (every second while agents work) is not worth a file write
+  const kept = list.map(({ agents: _a, agentsDoneAt: _d, ...p }) => p)
+  const text = JSON.stringify(kept)
+  if (text === lastSavedText) return
   const key = SAVED + (await $.session.id())
-  if (list.length === 0) {
-    await $.store.delete(key)
-    return
+  if (list.length === 0) await $.store.delete(key)
+  else {
+    await $.store.set(key, kept)
+    // keys come in insertion order and a re-set key keeps its place: a long session's own key can be the oldest
+    const others = (await $.store.keys()).filter(k => k.startsWith(SAVED) && k !== key)
+    for (const old of others.slice(0, Math.max(0, others.length - (KEEP_SESSIONS - 1)))) await $.store.delete(old)
   }
-  await $.store.set(key, list)
-  const keys = (await $.store.keys()).filter(k => k.startsWith(SAVED))
-  for (const old of keys.slice(0, Math.max(0, keys.length - KEEP_SESSIONS))) await $.store.delete(old)
+  lastSavedText = text
 }
 
 // agents do not outlive the process that ran them, so a restored bar comes back without strips
@@ -1641,6 +1647,8 @@ export const register: Register = (on, options) => {
   let isWaitingOnBackground = false
 
   on('turn.start', async ($, e, next) => {
+    // a subagent's turn starts in the middle of the main one, whose counts these are
+    if (e.agentId !== undefined) return next(e)
     isTurnLive = true
     workCalls = 0
     sinceUpdate = 0
@@ -1821,7 +1829,8 @@ export const register: Register = (on, options) => {
     const raw = e as unknown as Raw
     const now = await $.clock.now()
     const id = slug(str(raw.id, 60) || str(raw.title, 80))
-    if (id === 'reel' && typeof raw.note === 'string') {
+    // clears every bar and writes its log to `note`: an id slug() cannot yield, so no task's bar named "Reel" starts it
+    if (raw.id === 'demo:reel' && typeof raw.note === 'string') {
       await runReel($, raw.note)
       return { result: 'reel started' }
     }

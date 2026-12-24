@@ -23,7 +23,7 @@ const USAGE = `node bench/run.mjs --mode smoke|small|swe-smoke|full [--model son
   full       every SWE-bench Pro instance (bench/swe/instances.json) and the long task once each way
   --rate     weekly-limit percent per list-price dollar, for the w% column
   --stool    the stool plugin folder for the "on" runs (default: this repo)
-  --work     where run folders go (default G:/bench-work when it exists, else the temp folder)
+  --work     where run folders go (default: the temp folder)
   --keep     keep each run's folder (printed) instead of deleting it
 
 SWE-bench Pro runs need the "bench" WSL distro with Docker and the harness at /root/SWE-bench_Pro-os (bench/swe/README.md).`
@@ -35,7 +35,7 @@ const { values: o } = parseArgs({
     'budget-usd': { type: 'string', default: '50' },
     rate: { type: 'string', default: '0.075' },
     stool: { type: 'string', default: join(BENCH, '..') },
-    work: { type: 'string', default: existsSync('G:/') ? 'G:/bench-work' : tmpdir() },
+    work: { type: 'string', default: tmpdir() },
     out: { type: 'string' },
     'timeout-min': { type: 'string', default: '30' },
     keep: { type: 'boolean', default: false },

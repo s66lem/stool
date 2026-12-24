@@ -2,13 +2,11 @@
 // tree as HTML (preview.html). It APPROXIMATES the desktop band (1 unit = 8 px, flex boxes, hover cards) and is for
 // layout checks only: alignment, wrapping, overlay positions, hover reveals. Fonts, exact metrics, the real
 // card chrome and anything the desktop's own renderer does differently are not reproduced.
-// Regenerate: node preview.mjs   (compiles first; TYPESCRIPT env var overrides the global typescript path)
+// Regenerate: node preview.mjs   (compiles first; see compile.cjs for where TypeScript comes from)
 import fs from 'node:fs'
-import { execFileSync, execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 
-process.env.TYPESCRIPT ??= `${execSync('npm root -g').toString().trim()}/typescript/lib/typescript.js`
-for (const [s, o] of [['register.tsx', 'register.mjs'], ['strip.ts', 'strip.mjs'], ['strip-icons.ts', 'strip-icons.mjs']])
-  execFileSync('node', ['compile.cjs', `../../hooks/plan-progress/${s}`, o], { stdio: 'ignore' })
+execFileSync('node', ['compile.cjs'], { stdio: 'ignore' })
 
 const { boot, S, st } = await import('./engine.mjs')
 globalThis.COLS = 95 // total = columns * 8 = 760 px

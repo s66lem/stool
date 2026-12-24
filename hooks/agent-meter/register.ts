@@ -10,10 +10,10 @@ import type { Anchor } from './ledger'
 export const TRIAL_LOG = '~/.claude/stool/trial.jsonl'
 export const LEDGER = '~/.claude/stool/agent-ledger.tsv'
 
-// the first "N tool calls" in the prompt is the cap (dispatch-guard appends its default after it)
+// the first "N tool calls" or "tool-call cap: N" in the prompt is the cap (dispatch-guard appends its default after it)
 export const capOf = (prompt: string): number | undefined => {
-  const m = /(\d+)\s+tool[- ]calls?\b/i.exec(prompt)
-  return m ? Number(m[1]) : undefined
+  const m = /(\d+)\s+tool[- ]calls?\b|tool[- ]call (?:cap|limit|budget)(?: of|:| is)? *(?:about |at most |max )?(\d+)/i.exec(prompt)
+  return m ? Number(m[1] ?? m[2]) : undefined
 }
 
 // the default cap on an agent's tool calls when its prompt states none (a run past ~60 messages is 71% of subagent $,
@@ -164,7 +164,7 @@ export const register: Register = (on, options) => {
   })
 
   on('tool.call', { tool: 'mcp__stool__usage_since' }, async ($, e) => {
-    const input = ((e as { input?: Record<string, unknown> }).input ?? {}) as { since?: string; agent?: string; session?: string }
+    const input = e as unknown as { since?: string; agent?: string; session?: string } // MCP arguments sit on the event itself
     const now = await $.clock.now()
     const from = since(input.since ?? '1h', now)
     if (from === undefined) return { result: `usage_since: cannot read "${input.since}" as a time (try 30m, 2h, 1d, or a date).` }
@@ -195,7 +195,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'mcp__stool__outcomes' }, async ($, e) => {
-    const input = ((e as { input?: Record<string, unknown> }).input ?? {}) as { since?: string }
+    const input = e as unknown as { since?: string }
     const now = await $.clock.now()
     const from = since(input.since ?? '7d', now)
     if (from === undefined) return { result: `outcomes: cannot read "${input.since}" as a time (try 12h, 3d, 7d, or a date).` }
